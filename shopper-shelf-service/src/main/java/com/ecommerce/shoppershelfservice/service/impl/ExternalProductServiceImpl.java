@@ -1,0 +1,53 @@
+package com.ecommerce.shoppershelfservice.service.impl;
+
+import com.ecommerce.shoppershelfservice.cache.CacheService;
+import com.ecommerce.shoppershelfservice.dto.ExternalProductResponse;
+import com.ecommerce.shoppershelfservice.dto.ProductResponse;
+import com.ecommerce.shoppershelfservice.exception.BadRequestException;
+import com.ecommerce.shoppershelfservice.repository.ShopperProductsRepository;
+import com.ecommerce.shoppershelfservice.service.ExternalProductService;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class ExternalProductServiceImpl implements ExternalProductService {
+
+    private final ShopperProductsRepository repo;
+    private final CacheService cache;
+
+    public ExternalProductServiceImpl(ShopperProductsRepository repo, CacheService cache) {
+        this.repo = repo;
+        this.cache = cache;
+    }
+
+    @Override
+    public ExternalProductResponse getProducts(String shopperId, String category, String brand, Integer limit) {
+
+        if (shopperId == null || shopperId.isBlank()) {
+            throw new BadRequestException("shopperId is required");
+        }
+
+        int max = (limit == null || limit <= 0) ? 10 : limit;
+
+        List<ProductResponse> cached = cache.getShopperProducts(shopperId, category, brand, max);
+        if (cached != null) {
+            return new ExternalProductResponse(shopperId, cached);
+        }
+
+        var rows = repo.findProductsForShopper(shopperId, category, brand, max);
+
+        List<ProductResponse> results = rows.stream()
+                .map(row -> new ProductResponse(
+                        row.get("productId").toString(),
+                        row.get("category").toString(),
+                        row.get("brand").toString(),
+                        Double.valueOf(row.get("relevancyScore").toString())
+                ))
+                .toList();
+
+        cache.storeShopperProducts(shopperId, category, brand, max, results);
+
+        return new ExternalProductResponse(shopperId, results);
+    }
+}
