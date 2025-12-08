@@ -6,11 +6,13 @@ import com.ecommerce.shoppershelfservice.dto.ProductResponse;
 import com.ecommerce.shoppershelfservice.exception.BadRequestException;
 import com.ecommerce.shoppershelfservice.repository.ShopperProductsRepository;
 import com.ecommerce.shoppershelfservice.service.ExternalProductService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Service
+@Slf4j
 public class ExternalProductServiceImpl implements ExternalProductService {
 
     private static final int DEFAULT_LIMIT = 10;
@@ -28,6 +30,7 @@ public class ExternalProductServiceImpl implements ExternalProductService {
     public ExternalProductResponse getProducts(String shopperId, String category, String brand, Integer limit) {
 
         if (shopperId == null || shopperId.isBlank()) {
+            log.error("Invalid shopperId");
             throw new BadRequestException("shopperId is required");
         }
 
@@ -37,6 +40,7 @@ public class ExternalProductServiceImpl implements ExternalProductService {
 
         List<ProductResponse> cached = cache.getShopperProducts(shopperId, category, brand, max);
         if (cached != null) {
+            log.debug("Returning cached products for shopperId: {}", shopperId);
             return new ExternalProductResponse(shopperId, cached);
         }
 
@@ -52,6 +56,7 @@ public class ExternalProductServiceImpl implements ExternalProductService {
                 .toList();
 
         cache.storeShopperProducts(shopperId, category, brand, max, results);
+        log.debug("Cached products for shopperId: {}", shopperId);
 
         return new ExternalProductResponse(shopperId, results);
     }
