@@ -13,6 +13,9 @@ import java.util.List;
 @Service
 public class ExternalProductServiceImpl implements ExternalProductService {
 
+    private static final int DEFAULT_LIMIT = 10;
+    private static final int MAX_LIMIT = 100;
+
     private final ShopperProductsRepository repo;
     private final CacheService cache;
 
@@ -28,14 +31,19 @@ public class ExternalProductServiceImpl implements ExternalProductService {
             throw new BadRequestException("shopperId is required");
         }
 
-        int max = (limit == null || limit <= 0) ? 10 : limit;
+        String normalizedCategory = (category == null || category.isBlank()) ? null : category;
+        String normalizedBrand = (brand == null || brand.isBlank()) ? null : brand;
 
-        List<ProductResponse> cached = cache.getShopperProducts(shopperId, category, brand, max);
+        int max = (limit == null || limit <= 0)
+                ? DEFAULT_LIMIT
+                : Math.min(limit, MAX_LIMIT);
+
+        List<ProductResponse> cached = cache.getShopperProducts(shopperId, normalizedCategory, normalizedBrand, max);
         if (cached != null) {
             return new ExternalProductResponse(shopperId, cached);
         }
 
-        var rows = repo.findProductsForShopper(shopperId, category, brand, max);
+        var rows = repo.findProductsForShopper(shopperId, normalizedCategory, normalizedBrand, max);
 
         List<ProductResponse> results = rows.stream()
                 .map(row -> new ProductResponse(
@@ -46,7 +54,7 @@ public class ExternalProductServiceImpl implements ExternalProductService {
                 ))
                 .toList();
 
-        cache.storeShopperProducts(shopperId, category, brand, max, results);
+        cache.storeShopperProducts(shopperId, normalizedCategory, normalizedBrand, max, results);
 
         return new ExternalProductResponse(shopperId, results);
     }

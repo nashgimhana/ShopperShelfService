@@ -5,7 +5,6 @@ import com.ecommerce.shoppershelfservice.dto.ExternalProductResponse;
 import com.ecommerce.shoppershelfservice.dto.ProductResponse;
 import com.ecommerce.shoppershelfservice.exception.BadRequestException;
 import com.ecommerce.shoppershelfservice.repository.ShopperProductsRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -35,7 +34,6 @@ class ExternalProductServiceImplTest {
     private final String category = "Electronics";
     private final String brand = "Sony";
     private final int limit = 10;
-
 
     @Test
     void getProducts_WithValidParameters_ReturnsProductsFromCache() {
@@ -88,16 +86,12 @@ class ExternalProductServiceImplTest {
 
     @Test
     void getProducts_WithNullShopperId_ThrowsBadRequestException() {
-        assertThrows(BadRequestException.class, () -> {
-            productService.getProducts(null, category, brand, limit);
-        });
+        assertThrows(BadRequestException.class, () -> productService.getProducts(null, category, brand, limit));
     }
 
     @Test
     void getProducts_WithBlankShopperId_ThrowsBadRequestException() {
-        assertThrows(BadRequestException.class, () -> {
-            productService.getProducts(" ", category, brand, limit);
-        });
+        assertThrows(BadRequestException.class, () -> productService.getProducts(" ", category, brand, limit));
     }
 
     @Test
@@ -105,9 +99,7 @@ class ExternalProductServiceImplTest {
         when(cacheService.getShopperProducts(eq(shopperId), eq(category), eq(brand), eq(10)))
                 .thenReturn(List.of(new ProductResponse("prod1", category, brand, 0.95)));
 
-
         ExternalProductResponse response = productService.getProducts(shopperId, category, brand, null);
-
 
         assertNotNull(response);
         assertEquals(1, response.getProducts().size());
@@ -119,9 +111,7 @@ class ExternalProductServiceImplTest {
         when(cacheService.getShopperProducts(eq(shopperId), eq(category), eq(brand), eq(10)))
                 .thenReturn(List.of(new ProductResponse("prod1", category, brand, 0.95)));
 
-
         ExternalProductResponse response = productService.getProducts(shopperId, category, brand, 0);
-
 
         assertNotNull(response);
         assertEquals(1, response.getProducts().size());
@@ -133,11 +123,58 @@ class ExternalProductServiceImplTest {
         when(cacheService.getShopperProducts(eq(shopperId), eq(category), eq(brand), eq(10)))
                 .thenReturn(List.of(new ProductResponse("prod1", category, brand, 0.95)));
 
-
         ExternalProductResponse response = productService.getProducts(shopperId, category, brand, -5);
-
 
         assertNotNull(response);
         assertEquals(1, response.getProducts().size());
+    }
+
+    @Test
+    void getProducts_WithLimitExceedingMax_IsCapped() {
+        when(cacheService.getShopperProducts(eq(shopperId), eq(category), eq(brand), eq(100)))
+                .thenReturn(null);
+
+        List<Map<String, Object>> dbResults = List.of(
+                Map.of(
+                        "productId", "prod1",
+                        "category", category,
+                        "brand", brand,
+                        "relevancyScore", 0.95
+                )
+        );
+
+        when(repository.findProductsForShopper(eq(shopperId), eq(category), eq(brand), eq(100)))
+                .thenReturn(dbResults);
+
+        ExternalProductResponse response = productService.getProducts(shopperId, category, brand, 500);
+
+        assertNotNull(response);
+        assertEquals(1, response.getProducts().size());
+        verify(repository).findProductsForShopper(eq(shopperId), eq(category), eq(brand), eq(100));
+        verify(cacheService).storeShopperProducts(eq(shopperId), eq(category), eq(brand), eq(100), anyList());
+    }
+
+    @Test
+    void getProducts_BlankFiltersAreTreatedAsAbsent() {
+        when(cacheService.getShopperProducts(eq(shopperId), isNull(), isNull(), eq(10)))
+                .thenReturn(null);
+
+        List<Map<String, Object>> dbResults = List.of(
+                Map.of(
+                        "productId", "prod1",
+                        "category", category,
+                        "brand", brand,
+                        "relevancyScore", 0.95
+                )
+        );
+
+        when(repository.findProductsForShopper(eq(shopperId), isNull(), isNull(), eq(10)))
+                .thenReturn(dbResults);
+
+        productService.getProducts(shopperId, " ", "", null);
+
+        verify(cacheService).getShopperProducts(eq(shopperId), isNull(), isNull(), eq(10));
+        verify(repository).findProductsForShopper(eq(shopperId), isNull(), isNull(), eq(10));
+        verify(cacheService).storeShopperProducts(eq(shopperId), isNull(), isNull(), eq(10), anyList());
     }
 }
