@@ -13,6 +13,9 @@ import java.util.List;
 @Service
 public class ExternalProductServiceImpl implements ExternalProductService {
 
+    private static final int DEFAULT_LIMIT = 10;
+    private static final int MAX_LIMIT = 100;
+
     private final ShopperProductsRepository repo;
     private final CacheService cache;
 
@@ -28,7 +31,9 @@ public class ExternalProductServiceImpl implements ExternalProductService {
             throw new BadRequestException("shopperId is required");
         }
 
-        int max = (limit == null || limit <= 0) ? 10 : limit;
+        int max = (limit == null || limit <= 0)
+                ? DEFAULT_LIMIT
+                : Math.min(limit, MAX_LIMIT);
 
         List<ProductResponse> cached = cache.getShopperProducts(shopperId, category, brand, max);
         if (cached != null) {
